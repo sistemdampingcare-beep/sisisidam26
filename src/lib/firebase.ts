@@ -4,6 +4,10 @@ import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 export const FOUNDER_GMAIL = 'sistemdampingcare@gmail.com';
+export const AUTHORIZED_FOUNDER_EMAILS = [
+  'sistemdampingcare@gmail.com',
+  'riekedevif@gmail.com',
+];
 
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
 
@@ -17,7 +21,6 @@ export const CALENDAR_SCOPES = ['https://www.googleapis.com/auth/calendar.events
 export const googleProvider = new GoogleAuthProvider();
 CALENDAR_SCOPES.forEach((scope) => googleProvider.addScope(scope));
 googleProvider.setCustomParameters({
-  login_hint: FOUNDER_GMAIL,
   prompt: 'select_account',
 });
 

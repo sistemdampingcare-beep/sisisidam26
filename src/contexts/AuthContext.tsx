@@ -17,7 +17,7 @@ import {
   setDoc,
   where,
 } from 'firebase/firestore';
-import { auth, db, FOUNDER_GMAIL, googleProvider } from '../lib/firebase';
+import { auth, AUTHORIZED_FOUNDER_EMAILS, db, googleProvider } from '../lib/firebase';
 import { ensureInitialRegions } from '../services/firestoreCrud';
 
 export interface AppUser {
@@ -57,7 +57,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const userRef = doc(db, 'users', fbUser.uid);
     const snap = await getDoc(userRef);
 
-    if (email === FOUNDER_GMAIL.toLowerCase()) {
+    if (AUTHORIZED_FOUNDER_EMAILS.includes(email)) {
       const profileData: AppUser = {
         uid: fbUser.uid,
         email,
@@ -120,7 +120,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await firebaseSignOut(auth);
     setUser(null);
     setAuthError(
-      `Akses ditolak untuk ${email}. Silakan masuk dengan akun resmi ${FOUNDER_GMAIL} atau pastikan email Anda terdaftar aktif di Manajemen Admin.`
+      `Akses ditolak untuk ${email}. Silakan masuk dengan akun resmi (${AUTHORIZED_FOUNDER_EMAILS.join(', ')}) atau pastikan email Anda terdaftar aktif di Manajemen Admin.`
     );
   };
 

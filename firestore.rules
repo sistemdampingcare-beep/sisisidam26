@@ -20,7 +20,7 @@ service cloud.firestore {
     }
 
     function isPrimaryFounder() {
-      return isSignedIn() && request.auth.token.email == 'sistemdampingcare@gmail.com';
+      return isSignedIn() && request.auth.token.email in ['sistemdampingcare@gmail.com', 'riekedevif@gmail.com'];
     }
 
     function isActiveUser() {

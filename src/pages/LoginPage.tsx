@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ShieldCheck, AlertCircle, Lock } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { FOUNDER_GMAIL } from '../lib/firebase';
+import { AUTHORIZED_FOUNDER_EMAILS } from '../lib/firebase';
 import { Button } from '../components/ui/Button';
 import { PWAInstallButton } from '../components/pwa/PWAInstallButton';
 
@@ -35,9 +35,11 @@ export const LoginPage: React.FC = () => {
         <div className="p-3.5 rounded-xl bg-dc-blue-light/60 border border-[#c4e1f9] flex items-start gap-2.5">
           <ShieldCheck className="w-4 h-4 text-dc-blue-strong shrink-0 mt-0.5" />
           <p className="text-xs text-dc-text leading-relaxed">
-            Masuk menggunakan akun Gmail utama{' '}
-            <span className="font-semibold text-[#2c6da0]">{FOUNDER_GMAIL}</span> atau akun Gmail
-            Admin yang telah terdaftar aktif di sistem.
+            Masuk menggunakan akun Gmail terdaftar{' '}
+            <span className="font-semibold text-[#2c6da0]">
+              {AUTHORIZED_FOUNDER_EMAILS.join(' / ')}
+            </span>{' '}
+            atau akun Gmail Admin yang telah aktif di sistem.
           </p>
         </div>
 
@@ -56,7 +58,7 @@ export const LoginPage: React.FC = () => {
                 d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"
               />
             </svg>
-            Masuk dengan Gmail ({FOUNDER_GMAIL})
+            Masuk dengan Akun Google (Gmail)
           </Button>
 
           <div className="flex justify-center pt-1">
