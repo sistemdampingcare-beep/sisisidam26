@@ -1,0 +1,523 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Primitive Security Helpers
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isPrimaryFounder() {
+      return isSignedIn() && request.auth.token.email == 'sistemdampingcare@gmail.com';
+    }
+
+    function isActiveUser() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.is_active == true;
+    }
+
+    function isFounderRole() {
+      return isPrimaryFounder() || (
+        isActiveUser()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'founder'
+      );
+    }
+
+    function hasInternalAccess() {
+      return isPrimaryFounder() || isActiveUser();
+    }
+
+    function isValidOptStr(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'full_name', 'role', 'is_active'])
+        && data.keys().hasOnly(['uid', 'email', 'full_name', 'role', 'photo_url', 'is_active', 'created_at', 'updated_at'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 200
+        && data.full_name is string && data.full_name.size() >= 1 && data.full_name.size() <= 120
+        && data.role in ['founder', 'admin']
+        && data.is_active is bool
+        && isValidOptStr(data, 'photo_url', 500);
+    }
+
+    function isValidRegion(data) {
+      return data.keys().hasAll(['code', 'name', 'status'])
+        && data.keys().hasOnly(['code', 'name', 'status', 'coordinator_name', 'notes', 'created_at', 'updated_at'])
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 12 && data.code.matches('^[A-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.status in ['aktif', 'nonaktif']
+        && isValidOptStr(data, 'coordinator_name', 120)
+        && isValidOptStr(data, 'notes', 2000);
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['full_name', 'whatsapp', 'email', 'position', 'is_active', 'access_level'])
+        && data.keys().hasOnly(['full_name', 'nickname', 'whatsapp', 'email', 'region_id', 'position', 'joined_at', 'is_active', 'access_level', 'notes', 'created_at', 'updated_at'])
+        && data.full_name is string && data.full_name.size() >= 2 && data.full_name.size() <= 120
+        && data.whatsapp is string && data.whatsapp.size() >= 6 && data.whatsapp.size() <= 30
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 200
+        && data.position is string && data.position.size() >= 2 && data.position.size() <= 100
+        && data.is_active is bool
+        && data.access_level in ['founder', 'admin_utama', 'admin_regional']
+        && isValidOptStr(data, 'nickname', 60)
+        && isValidOptStr(data, 'region_id', 128)
+        && isValidOptStr(data, 'joined_at', 20)
+        && isValidOptStr(data, 'notes', 2000);
+    }
+
+    function isValidTeamMember(data) {
+      return data.keys().hasAll(['full_name', 'phone', 'member_category', 'worker_type', 'membership_status', 'availability'])
+        && data.keys().hasOnly(['full_name', 'nickname', 'phone', 'email', 'region_id', 'member_category', 'education_background', 'worker_type', 'membership_status', 'availability', 'joined_at', 'notes', 'created_at', 'updated_at'])
+        && data.full_name is string && data.full_name.size() >= 2 && data.full_name.size() <= 120
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 30
+        && data.member_category is string && data.member_category.size() >= 2 && data.member_category.size() <= 80
+        && data.worker_type in ['Nakes', 'Non-Nakes']
+        && data.membership_status in ['aktif', 'cuti', 'nonaktif']
+        && data.availability in ['tersedia', 'bertugas', 'tidak_tersedia']
+        && isValidOptStr(data, 'nickname', 60)
+        && isValidOptStr(data, 'email', 200)
+        && isValidOptStr(data, 'region_id', 128)
+        && isValidOptStr(data, 'education_background', 200)
+        && isValidOptStr(data, 'joined_at', 20)
+        && isValidOptStr(data, 'notes', 2000);
+    }
+
+    function isValidClient(data) {
+      return data.keys().hasAll(['full_name', 'whatsapp'])
+        && data.keys().hasOnly(['full_name', 'whatsapp', 'region_id', 'emergency_contact_name', 'emergency_contact_phone', 'admin_notes', 'registered_at', 'created_at', 'updated_at'])
+        && data.full_name is string && data.full_name.size() >= 2 && data.full_name.size() <= 120
+        && data.whatsapp is string && data.whatsapp.size() >= 6 && data.whatsapp.size() <= 30
+        && isValidOptStr(data, 'region_id', 128)
+        && isValidOptStr(data, 'emergency_contact_name', 120)
+        && isValidOptStr(data, 'emergency_contact_phone', 30)
+        && isValidOptStr(data, 'admin_notes', 2000)
+        && isValidOptStr(data, 'registered_at', 20);
+    }
+
+    function isValidService(data) {
+      return data.keys().hasAll(['name', 'category', 'duration_hours', 'base_rate', 'is_active'])
+        && data.keys().hasOnly(['name', 'category', 'description', 'terms', 'duration_hours', 'base_rate', 'available_region_ids', 'is_active', 'created_at', 'updated_at'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 140
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 100
+        && data.duration_hours is number && data.duration_hours >= 0
+        && data.base_rate is number && data.base_rate >= 0
+        && data.is_active is bool
+        && (!('available_region_ids' in data) || (data.available_region_ids is list && data.available_region_ids.size() <= 50))
+        && isValidOptStr(data, 'description', 2000)
+        && isValidOptStr(data, 'terms', 2000);
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll(['booking_code', 'client_id', 'region_id', 'service_id', 'service_location', 'execution_date', 'status'])
+        && data.keys().hasOnly(['booking_code', 'request_date', 'client_id', 'region_id', 'service_id', 'service_location', 'execution_date', 'start_time', 'end_time', 'duration_hours', 'service_fee', 'transport_fee', 'total_fee', 'payment_status', 'status', 'field_notes', 'operational_issue', 'service_evaluation', 'notes', 'google_calendar_event_id', 'google_calendar_html_link', 'created_by', 'created_at', 'updated_at'])
+        && data.booking_code is string && data.booking_code.size() >= 4 && data.booking_code.size() <= 40
+        && data.client_id is string && data.client_id.size() <= 128
+        && data.region_id is string && data.region_id.size() <= 128
+        && data.service_id is string && data.service_id.size() <= 128
+        && data.service_location is string && data.service_location.size() >= 2 && data.service_location.size() <= 240
+        && data.execution_date is string && data.execution_date.size() <= 20
+        && data.status in ['Permintaan Masuk', 'Menunggu Konfirmasi', 'Menunggu Pembayaran', 'Menunggu Pelaksana', 'Terjadwal', 'Sedang Berlangsung', 'Selesai', 'Dibatalkan']
+        && (!('payment_status' in data) || data.payment_status in ['belum_bayar', 'dp', 'lunas', 'refund'])
+        && (!('duration_hours' in data) || (data.duration_hours is number && data.duration_hours >= 0))
+        && (!('service_fee' in data) || (data.service_fee is number && data.service_fee >= 0))
+        && (!('transport_fee' in data) || (data.transport_fee is number && data.transport_fee >= 0))
+        && (!('total_fee' in data) || (data.total_fee is number && data.total_fee >= 0))
+        && isValidOptStr(data, 'request_date', 20)
+        && isValidOptStr(data, 'start_time', 10)
+        && isValidOptStr(data, 'end_time', 10)
+        && isValidOptStr(data, 'field_notes', 2000)
+        && isValidOptStr(data, 'operational_issue', 2000)
+        && isValidOptStr(data, 'service_evaluation', 2000)
+        && isValidOptStr(data, 'notes', 2000)
+        && isValidOptStr(data, 'google_calendar_event_id', 255)
+        && isValidOptStr(data, 'google_calendar_html_link', 500)
+        && isValidOptStr(data, 'created_by', 128);
+    }
+
+    function isValidBookingAssignment(data) {
+      return data.keys().hasAll(['booking_id', 'team_member_id', 'assignment_status'])
+        && data.keys().hasOnly(['booking_id', 'team_member_id', 'role_in_task', 'assignment_status', 'executor_fee', 'notes', 'created_at', 'updated_at'])
+        && data.booking_id is string && data.booking_id.size() <= 128
+        && data.team_member_id is string && data.team_member_id.size() <= 128
+        && data.assignment_status in ['ditugaskan', 'diterima', 'selesai', 'batal']
+        && (!('executor_fee' in data) || (data.executor_fee is number && data.executor_fee >= 0))
+        && isValidOptStr(data, 'role_in_task', 80)
+        && isValidOptStr(data, 'notes', 1000);
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['type', 'category', 'transaction_date', 'amount', 'payment_method', 'description'])
+        && data.keys().hasOnly(['type', 'category', 'transaction_date', 'amount', 'payment_method', 'proof_url', 'booking_id', 'region_id', 'description', 'created_by', 'created_at', 'updated_at'])
+        && data.type in ['pemasukan', 'pengeluaran']
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 80
+        && data.transaction_date is string && data.transaction_date.size() <= 20
+        && data.amount is number && data.amount >= 0
+        && data.payment_method is string && data.payment_method.size() >= 2 && data.payment_method.size() <= 60
+        && data.description is string && data.description.size() >= 2 && data.description.size() <= 500
+        && isValidOptStr(data, 'proof_url', 1000000)
+        && isValidOptStr(data, 'booking_id', 128)
+        && isValidOptStr(data, 'region_id', 128)
+        && isValidOptStr(data, 'created_by', 128);
+    }
+
+    function isValidSocialAccount(data) {
+      return data.keys().hasAll(['account_name', 'username', 'platform', 'status'])
+        && data.keys().hasOnly(['account_name', 'username', 'profile_url', 'email', 'region_id', 'platform', 'status', 'notes', 'created_at', 'updated_at'])
+        && data.account_name is string && data.account_name.size() <= 120
+        && data.username is string && data.username.size() <= 120
+        && data.platform in ['Instagram', 'Threads', 'Facebook', 'TikTok']
+        && data.status in ['aktif', 'nonaktif']
+        && isValidOptStr(data, 'profile_url', 500)
+        && isValidOptStr(data, 'email', 200)
+        && isValidOptStr(data, 'region_id', 128)
+        && isValidOptStr(data, 'notes', 1000);
+    }
+
+    function isValidCaption(data) {
+      return data.keys().hasAll(['title', 'content', 'category'])
+        && data.keys().hasOnly(['title', 'content', 'category', 'is_favorite', 'history', 'created_by', 'created_at', 'updated_at'])
+        && data.title is string && data.title.size() <= 160
+        && data.content is string && data.content.size() <= 5000
+        && data.category is string && data.category.size() <= 80
+        && (!('is_favorite' in data) || data.is_favorite is bool)
+        && (!('history' in data) || (data.history is list && data.history.size() <= 50))
+        && isValidOptStr(data, 'created_by', 128);
+    }
+
+    function isValidContentIdea(data) {
+      return data.keys().hasAll(['title', 'platform', 'status'])
+        && data.keys().hasOnly(['title', 'description', 'visual_concept', 'platform', 'target_audience', 'region_id', 'reference_url', 'status', 'created_at', 'updated_at'])
+        && data.title is string && data.title.size() <= 160
+        && data.platform is string && data.platform.size() <= 40
+        && data.status in ['ide', 'proses', 'siap', 'terbit']
+        && isValidOptStr(data, 'description', 2000)
+        && isValidOptStr(data, 'visual_concept', 1000)
+        && isValidOptStr(data, 'target_audience', 200)
+        && isValidOptStr(data, 'region_id', 128)
+        && isValidOptStr(data, 'reference_url', 500);
+    }
+
+    function isValidContentPlanner(data) {
+      return data.keys().hasAll(['publish_date', 'platform', 'title', 'status'])
+        && data.keys().hasOnly(['publish_date', 'platform', 'region_id', 'title', 'caption_text', 'pic_name', 'status', 'created_at', 'updated_at'])
+        && data.publish_date is string && data.publish_date.size() <= 20
+        && data.platform is string && data.platform.size() <= 40
+        && data.title is string && data.title.size() <= 160
+        && data.status in ['konsep', 'revisi', 'terjadwal', 'dipublikasikan']
+        && isValidOptStr(data, 'region_id', 128)
+        && isValidOptStr(data, 'caption_text', 5000)
+        && isValidOptStr(data, 'pic_name', 120);
+    }
+
+    function isValidContentTemplate(data) {
+      return data.keys().hasAll(['name', 'category', 'body'])
+        && data.keys().hasOnly(['name', 'category', 'body', 'created_at', 'updated_at'])
+        && data.name is string && data.name.size() <= 160
+        && data.category is string && data.category.size() <= 80
+        && data.body is string && data.body.size() <= 5000;
+    }
+
+    function isValidSocialAnalytics(data) {
+      return data.keys().hasAll(['social_account_id', 'recorded_date', 'followers_count', 'data_source'])
+        && data.keys().hasOnly(['social_account_id', 'recorded_date', 'followers_count', 'followers_growth', 'posts_count', 'engagement_rate', 'top_content_note', 'data_source', 'created_at', 'updated_at'])
+        && data.social_account_id is string && data.social_account_id.size() <= 128
+        && data.recorded_date is string && data.recorded_date.size() <= 20
+        && data.followers_count is number && data.followers_count >= 0
+        && data.data_source in ['input_manual', 'api_resmi']
+        && (!('followers_growth' in data) || data.followers_growth is number)
+        && (!('posts_count' in data) || (data.posts_count is number && data.posts_count >= 0))
+        && (!('engagement_rate' in data) || (data.engagement_rate is number && data.engagement_rate >= 0))
+        && isValidOptStr(data, 'top_content_note', 500);
+    }
+
+    function isValidNote(data) {
+      return data.keys().hasAll(['title', 'content', 'category'])
+        && data.keys().hasOnly(['title', 'content', 'category', 'tags', 'is_pinned', 'is_favorite', 'is_archived', 'created_by', 'created_at', 'updated_at'])
+        && data.title is string && data.title.size() <= 200
+        && data.content is string && data.content.size() <= 10000
+        && data.category is string && data.category.size() <= 80
+        && (!('tags' in data) || (data.tags is list && data.tags.size() <= 20))
+        && (!('is_pinned' in data) || data.is_pinned is bool)
+        && (!('is_favorite' in data) || data.is_favorite is bool)
+        && (!('is_archived' in data) || data.is_archived is bool)
+        && isValidOptStr(data, 'created_by', 128);
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['name', 'project_type', 'pic_name', 'status', 'priority'])
+        && data.keys().hasOnly(['name', 'project_type', 'description', 'pic_name', 'start_date', 'target_date', 'status', 'priority', 'notes', 'supporting_doc_url', 'created_at', 'updated_at'])
+        && data.name is string && data.name.size() <= 180
+        && data.project_type is string && data.project_type.size() <= 80
+        && data.pic_name is string && data.pic_name.size() <= 120
+        && data.status in ['perencanaan', 'berjalan', 'ditunda', 'selesai']
+        && data.priority in ['rendah', 'sedang', 'tinggi', 'kritis']
+        && isValidOptStr(data, 'description', 3000)
+        && isValidOptStr(data, 'start_date', 20)
+        && isValidOptStr(data, 'target_date', 20)
+        && isValidOptStr(data, 'notes', 2000)
+        && isValidOptStr(data, 'supporting_doc_url', 1000);
+    }
+
+    function isValidPartner(data) {
+      return data.keys().hasAll(['name', 'partner_type', 'status'])
+        && data.keys().hasOnly(['name', 'partner_type', 'region_id', 'contact_person', 'contact_phone', 'status', 'notes', 'created_at', 'updated_at'])
+        && data.name is string && data.name.size() <= 180
+        && data.partner_type is string && data.partner_type.size() <= 80
+        && data.status in ['prospek', 'aktif', 'nonaktif']
+        && isValidOptStr(data, 'region_id', 128)
+        && isValidOptStr(data, 'contact_person', 120)
+        && isValidOptStr(data, 'contact_phone', 30)
+        && isValidOptStr(data, 'notes', 2000);
+    }
+
+    function isValidDocument(data) {
+      return data.keys().hasAll(['title', 'category', 'file_name'])
+        && data.keys().hasOnly(['title', 'category', 'file_url', 'file_name', 'file_size_bytes', 'is_archived', 'uploaded_by', 'created_at', 'updated_at'])
+        && data.title is string && data.title.size() <= 200
+        && data.category is string && data.category.size() <= 80
+        && data.file_name is string && data.file_name.size() <= 255
+        && isValidOptStr(data, 'file_url', 1000000)
+        && (!('file_size_bytes' in data) || (data.file_size_bytes is number && data.file_size_bytes >= 0))
+        && (!('is_archived' in data) || data.is_archived is bool)
+        && isValidOptStr(data, 'uploaded_by', 128);
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['title', 'message', 'type', 'is_read'])
+        && data.keys().hasOnly(['title', 'message', 'type', 'related_entity', 'related_id', 'is_read', 'created_at', 'updated_at'])
+        && data.title is string && data.title.size() <= 160
+        && data.message is string && data.message.size() <= 1000
+        && data.type in ['booking', 'jadwal', 'keuangan', 'tugas', 'sistem']
+        && data.is_read is bool
+        && isValidOptStr(data, 'related_entity', 60)
+        && isValidOptStr(data, 'related_id', 128);
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['user_name', 'action', 'module'])
+        && data.keys().hasOnly(['user_id', 'user_name', 'action', 'module', 'entity_id', 'details', 'created_at'])
+        && data.user_name is string && data.user_name.size() <= 120
+        && data.action is string && data.action.size() <= 300
+        && data.module is string && data.module.size() <= 80
+        && isValidOptStr(data, 'user_id', 128)
+        && isValidOptStr(data, 'entity_id', 128)
+        && isValidOptStr(data, 'details', 1000);
+    }
+
+    function isValidSetting(data) {
+      return data.keys().hasAll(['company_name', 'primary_email'])
+        && data.keys().hasOnly(['company_name', 'tagline', 'primary_email', 'whatsapp_center', 'headquarters', 'notify_new_booking', 'notify_status_change', 'notify_transactions', 'updated_at'])
+        && data.company_name is string && data.company_name.size() <= 120
+        && data.primary_email is string && data.primary_email.size() <= 200
+        && isValidOptStr(data, 'tagline', 200)
+        && isValidOptStr(data, 'whatsapp_center', 30)
+        && isValidOptStr(data, 'headquarters', 200)
+        && (!('notify_new_booking' in data) || data.notify_new_booking is bool)
+        && (!('notify_status_change' in data) || data.notify_status_change is bool)
+        && (!('notify_transactions' in data) || data.notify_transactions is bool);
+    }
+
+    // 4. Collection Rules
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isPrimaryFounder() || (isSignedIn() && request.auth.uid == userId) || isActiveUser());
+      allow list: if hasInternalAccess();
+      allow create: if isValidId(userId) && isSignedIn() && isValidUserProfile(incoming()) && (
+        (isPrimaryFounder() && incoming().uid == userId) ||
+        (request.auth.uid == userId && incoming().uid == userId && incoming().role == 'admin' && incoming().is_active == false)
+      );
+      allow update: if isValidId(userId) && isValidUserProfile(incoming()) && (
+        isFounderRole() ||
+        (isSignedIn() && request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['full_name', 'photo_url', 'updated_at']))
+      );
+      allow delete: if isValidId(userId) && isFounderRole() && userId != request.auth.uid;
+    }
+
+    match /regions/{regionId} {
+      allow get: if isValidId(regionId) && hasInternalAccess();
+      allow list: if hasInternalAccess();
+      allow create: if isValidId(regionId) && hasInternalAccess() && isValidRegion(incoming());
+      allow update: if isValidId(regionId) && hasInternalAccess() && isValidRegion(incoming());
+      allow delete: if isValidId(regionId) && isFounderRole();
+    }
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && hasInternalAccess();
+      allow list: if hasInternalAccess();
+      allow create: if isValidId(adminId) && isFounderRole() && isValidAdminRecord(incoming());
+      allow update: if isValidId(adminId) && isFounderRole() && isValidAdminRecord(incoming());
+      allow delete: if isValidId(adminId) && isFounderRole();
+    }
+
+    match /team_members/{memberId} {
+      allow get: if isValidId(memberId) && hasInternalAccess();
+      allow list: if hasInternalAccess();
+      allow create: if isValidId(memberId) && hasInternalAccess() && isValidTeamMember(incoming());
+      allow update: if isValidId(memberId) && hasInternalAccess() && isValidTeamMember(incoming());
+      allow delete: if isValidId(memberId) && hasInternalAccess();
+    }
+
+    match /clients/{clientId} {
+      allow get: if isValidId(clientId) && hasInternalAccess();
+      allow list: if hasInternalAccess();
+      allow create: if isValidId(clientId) && hasInternalAccess() && isValidClient(incoming());
+      allow update: if isValidId(clientId) && hasInternalAccess() && isValidClient(incoming());
+      allow delete: if isValidId(clientId) && isFounderRole();
+    }
+
+    match /services/{serviceId} {
+      allow get: if isValidId(serviceId) && hasInternalAccess();
+      allow list: if hasInternalAccess();
+      allow create: if isValidId(serviceId) && hasInternalAccess() && isValidService(incoming());
+      allow update: if isValidId(serviceId) && hasInternalAccess() && isValidService(incoming());
+      allow delete: if isValidId(serviceId) && hasInternalAccess();
+    }
+
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && hasInternalAccess();
+      allow list: if hasInternalAccess();
+      allow create: if isValidId(bookingId) && hasInternalAccess() && isValidBooking(incoming());
+      allow update: if isValidId(bookingId) && hasInternalAccess() && isValidBooking(incoming());
+      allow delete: if isValidId(bookingId) && isFounderRole();
+    }
+
+    match /booking_assignments/{assignmentId} {
+      allow get: if isValidId(assignmentId) && hasInternalAccess();
+      allow list: if hasInternalAccess();
+      allow create: if isValidId(assignmentId) && hasInternalAccess() && isValidBookingAssignment(incoming());
+      allow update: if isValidId(assignmentId) && hasInternalAccess() && isValidBookingAssignment(incoming());
+      allow delete: if isValidId(assignmentId) && hasInternalAccess();
+    }
+
+    match /transactions/{transactionId} {
+      allow get: if isValidId(transactionId) && hasInternalAccess();
+      allow list: if hasInternalAccess();
+      allow create: if isValidId(transactionId) && hasInternalAccess() && isValidTransaction(incoming());
+      allow update: if isValidId(transactionId) && hasInternalAccess() && isValidTransaction(incoming());
+      allow delete: if isValidId(transactionId) && hasInternalAccess();
+    }
+
+    match /social_accounts/{accountId} {
+      allow get: if isValidId(accountId) && hasInternalAccess();
+      allow list: if hasInternalAccess();
+      allow create: if isValidId(accountId) && hasInternalAccess() && isValidSocialAccount(incoming());
+      allow update: if isValidId(accountId) && hasInternalAccess() && isValidSocialAccount(incoming());
+      allow delete: if isValidId(accountId) && hasInternalAccess();
+    }
+
+    match /captions/{captionId} {
+      allow get: if isValidId(captionId) && hasInternalAccess();
+      allow list: if hasInternalAccess();
+      allow create: if isValidId(captionId) && hasInternalAccess() && isValidCaption(incoming());
+      allow update: if isValidId(captionId) && hasInternalAccess() && isValidCaption(incoming());
+      allow delete: if isValidId(captionId) && hasInternalAccess();
+    }
+
+    match /content_ideas/{ideaId} {
+      allow get: if isValidId(ideaId) && hasInternalAccess();
+      allow list: if hasInternalAccess();
+      allow create: if isValidId(ideaId) && hasInternalAccess() && isValidContentIdea(incoming());
+      allow update: if isValidId(ideaId) && hasInternalAccess() && isValidContentIdea(incoming());
+      allow delete: if isValidId(ideaId) && hasInternalAccess();
+    }
+
+    match /content_planner/{plannerId} {
+      allow get: if isValidId(plannerId) && hasInternalAccess();
+      allow list: if hasInternalAccess();
+      allow create: if isValidId(plannerId) && hasInternalAccess() && isValidContentPlanner(incoming());
+      allow update: if isValidId(plannerId) && hasInternalAccess() && isValidContentPlanner(incoming());
+      allow delete: if isValidId(plannerId) && hasInternalAccess();
+    }
+
+    match /content_templates/{templateId} {
+      allow get: if isValidId(templateId) && hasInternalAccess();
+      allow list: if hasInternalAccess();
+      allow create: if isValidId(templateId) && hasInternalAccess() && isValidContentTemplate(incoming());
+      allow update: if isValidId(templateId) && hasInternalAccess() && isValidContentTemplate(incoming());
+      allow delete: if isValidId(templateId) && hasInternalAccess();
+    }
+
+    match /social_analytics/{analyticsId} {
+      allow get: if isValidId(analyticsId) && hasInternalAccess();
+      allow list: if hasInternalAccess();
+      allow create: if isValidId(analyticsId) && hasInternalAccess() && isValidSocialAnalytics(incoming());
+      allow update: if isValidId(analyticsId) && hasInternalAccess() && isValidSocialAnalytics(incoming());
+      allow delete: if isValidId(analyticsId) && hasInternalAccess();
+    }
+
+    match /notes/{noteId} {
+      allow get: if isValidId(noteId) && hasInternalAccess();
+      allow list: if hasInternalAccess();
+      allow create: if isValidId(noteId) && hasInternalAccess() && isValidNote(incoming());
+      allow update: if isValidId(noteId) && hasInternalAccess() && isValidNote(incoming());
+      allow delete: if isValidId(noteId) && hasInternalAccess();
+    }
+
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && hasInternalAccess();
+      allow list: if hasInternalAccess();
+      allow create: if isValidId(projectId) && hasInternalAccess() && isValidProject(incoming());
+      allow update: if isValidId(projectId) && hasInternalAccess() && isValidProject(incoming());
+      allow delete: if isValidId(projectId) && hasInternalAccess();
+    }
+
+    match /partners/{partnerId} {
+      allow get: if isValidId(partnerId) && hasInternalAccess();
+      allow list: if hasInternalAccess();
+      allow create: if isValidId(partnerId) && hasInternalAccess() && isValidPartner(incoming());
+      allow update: if isValidId(partnerId) && hasInternalAccess() && isValidPartner(incoming());
+      allow delete: if isValidId(partnerId) && hasInternalAccess();
+    }
+
+    match /documents/{documentId} {
+      allow get: if isValidId(documentId) && hasInternalAccess();
+      allow list: if hasInternalAccess();
+      allow create: if isValidId(documentId) && hasInternalAccess() && isValidDocument(incoming());
+      allow update: if isValidId(documentId) && hasInternalAccess() && isValidDocument(incoming());
+      allow delete: if isValidId(documentId) && hasInternalAccess();
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && hasInternalAccess();
+      allow list: if hasInternalAccess();
+      allow create: if isValidId(notificationId) && hasInternalAccess() && isValidNotification(incoming());
+      allow update: if isValidId(notificationId) && hasInternalAccess() && isValidNotification(incoming());
+      allow delete: if isValidId(notificationId) && hasInternalAccess();
+    }
+
+    match /activity_logs/{logId} {
+      allow get: if isValidId(logId) && hasInternalAccess();
+      allow list: if hasInternalAccess();
+      allow create: if isValidId(logId) && hasInternalAccess() && isValidActivityLog(incoming());
+      allow update: if false;
+      allow delete: if isValidId(logId) && isFounderRole();
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && hasInternalAccess();
+      allow list: if hasInternalAccess();
+      allow create: if isValidId(settingId) && isFounderRole() && isValidSetting(incoming());
+      allow update: if isValidId(settingId) && isFounderRole() && isValidSetting(incoming());
+      allow delete: if false;
+    }
+
+    match /test/connection {
+      allow get: if true;
+    }
+  }
+}

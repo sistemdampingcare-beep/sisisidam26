@@ -1,0 +1,423 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Internal authenticated user profile with RBAC role.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "full_name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["founder", "admin"] },
+        "photo_url": { "type": "string", "maxLength": 500 },
+        "is_active": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "full_name", "role", "is_active"]
+    },
+    "Region": {
+      "title": "Region",
+      "description": "Operational region managed by Dampingcare.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 2, "maxLength": 12, "pattern": "^[A-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["aktif", "nonaktif"] },
+        "coordinator_name": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "status"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Regional and central admin directory.",
+      "type": "object",
+      "properties": {
+        "full_name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "nickname": { "type": "string", "maxLength": 60 },
+        "whatsapp": { "type": "string", "minLength": 6, "maxLength": 30 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "region_id": { "type": "string", "maxLength": 128 },
+        "position": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "joined_at": { "type": "string", "maxLength": 20 },
+        "is_active": { "type": "boolean" },
+        "access_level": { "type": "string", "enum": ["founder", "admin_utama", "admin_regional"] },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["full_name", "whatsapp", "email", "position", "is_active", "access_level"]
+    },
+    "TeamMember": {
+      "title": "TeamMember",
+      "description": "Dampingcare team member (Nakes/Non-Nakes, coordinator, creative, etc.).",
+      "type": "object",
+      "properties": {
+        "full_name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "nickname": { "type": "string", "maxLength": 60 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 200 },
+        "region_id": { "type": "string", "maxLength": 128 },
+        "member_category": { "type": "string", "maxLength": 80 },
+        "education_background": { "type": "string", "maxLength": 200 },
+        "worker_type": { "type": "string", "enum": ["Nakes", "Non-Nakes"] },
+        "membership_status": { "type": "string", "enum": ["aktif", "cuti", "nonaktif"] },
+        "availability": { "type": "string", "enum": ["tersedia", "bertugas", "tidak_tersedia"] },
+        "joined_at": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["full_name", "phone", "member_category", "worker_type", "membership_status", "availability"]
+    },
+    "Client": {
+      "title": "Client",
+      "description": "Client administrative record with privacy protection.",
+      "type": "object",
+      "properties": {
+        "full_name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "whatsapp": { "type": "string", "minLength": 6, "maxLength": 30 },
+        "region_id": { "type": "string", "maxLength": 128 },
+        "emergency_contact_name": { "type": "string", "maxLength": 120 },
+        "emergency_contact_phone": { "type": "string", "maxLength": 30 },
+        "admin_notes": { "type": "string", "maxLength": 2000 },
+        "registered_at": { "type": "string", "maxLength": 20 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["full_name", "whatsapp"]
+    },
+    "ServiceItem": {
+      "title": "ServiceItem",
+      "description": "Dampingcare service catalog with user-configured tariffs.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "terms": { "type": "string", "maxLength": 2000 },
+        "duration_hours": { "type": "number" },
+        "base_rate": { "type": "number" },
+        "available_region_ids": { "type": "array" },
+        "is_active": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "duration_hours", "base_rate", "is_active"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Service booking & schedule linked to client, region, service, and team.",
+      "type": "object",
+      "properties": {
+        "booking_code": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "request_date": { "type": "string", "maxLength": 20 },
+        "client_id": { "type": "string", "maxLength": 128 },
+        "region_id": { "type": "string", "maxLength": 128 },
+        "service_id": { "type": "string", "maxLength": 128 },
+        "service_location": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "execution_date": { "type": "string", "maxLength": 20 },
+        "start_time": { "type": "string", "maxLength": 10 },
+        "end_time": { "type": "string", "maxLength": 10 },
+        "duration_hours": { "type": "number" },
+        "service_fee": { "type": "number" },
+        "transport_fee": { "type": "number" },
+        "total_fee": { "type": "number" },
+        "payment_status": { "type": "string", "enum": ["belum_bayar", "dp", "lunas", "refund"] },
+        "status": { "type": "string", "enum": ["Permintaan Masuk", "Menunggu Konfirmasi", "Menunggu Pembayaran", "Menunggu Pelaksana", "Terjadwal", "Sedang Berlangsung", "Selesai", "Dibatalkan"] },
+        "field_notes": { "type": "string", "maxLength": 2000 },
+        "operational_issue": { "type": "string", "maxLength": 2000 },
+        "service_evaluation": { "type": "string", "maxLength": 2000 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "google_calendar_event_id": { "type": "string", "maxLength": 255 },
+        "google_calendar_html_link": { "type": "string", "maxLength": 500 },
+        "created_by": { "type": "string", "maxLength": 128 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["booking_code", "client_id", "region_id", "service_id", "service_location", "execution_date", "status"]
+    },
+    "BookingAssignment": {
+      "title": "BookingAssignment",
+      "description": "Team member assignment to a booking.",
+      "type": "object",
+      "properties": {
+        "booking_id": { "type": "string", "maxLength": 128 },
+        "team_member_id": { "type": "string", "maxLength": 128 },
+        "role_in_task": { "type": "string", "maxLength": 80 },
+        "assignment_status": { "type": "string", "enum": ["ditugaskan", "diterima", "selesai", "batal"] },
+        "executor_fee": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["booking_id", "team_member_id", "assignment_status"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Income or expense transaction.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["pemasukan", "pengeluaran"] },
+        "category": { "type": "string", "maxLength": 80 },
+        "transaction_date": { "type": "string", "maxLength": 20 },
+        "amount": { "type": "number" },
+        "payment_method": { "type": "string", "maxLength": 60 },
+        "proof_url": { "type": "string", "maxLength": 1000 },
+        "booking_id": { "type": "string", "maxLength": 128 },
+        "region_id": { "type": "string", "maxLength": 128 },
+        "description": { "type": "string", "minLength": 2, "maxLength": 500 },
+        "created_by": { "type": "string", "maxLength": 128 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "category", "transaction_date", "amount", "payment_method", "description"]
+    },
+    "SocialAccount": {
+      "title": "SocialAccount",
+      "description": "Regional social media account.",
+      "type": "object",
+      "properties": {
+        "account_name": { "type": "string", "maxLength": 120 },
+        "username": { "type": "string", "maxLength": 120 },
+        "profile_url": { "type": "string", "maxLength": 500 },
+        "email": { "type": "string", "maxLength": 200 },
+        "region_id": { "type": "string", "maxLength": 128 },
+        "platform": { "type": "string", "enum": ["Instagram", "Threads", "Facebook", "TikTok"] },
+        "status": { "type": "string", "enum": ["aktif", "nonaktif"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["account_name", "username", "platform", "status"]
+    },
+    "Caption": {
+      "title": "Caption",
+      "description": "Caption bank entry.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "content": { "type": "string", "maxLength": 5000 },
+        "category": { "type": "string", "maxLength": 80 },
+        "is_favorite": { "type": "boolean" },
+        "history": { "type": "array" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "content", "category"]
+    },
+    "ContentIdea": {
+      "title": "ContentIdea",
+      "description": "Marketing content idea.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "visual_concept": { "type": "string", "maxLength": 1000 },
+        "platform": { "type": "string", "maxLength": 40 },
+        "target_audience": { "type": "string", "maxLength": 200 },
+        "region_id": { "type": "string", "maxLength": 128 },
+        "reference_url": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["ide", "proses", "siap", "terbit"] },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "platform", "status"]
+    },
+    "ContentPlanner": {
+      "title": "ContentPlanner",
+      "description": "Scheduled social content publication.",
+      "type": "object",
+      "properties": {
+        "publish_date": { "type": "string", "maxLength": 20 },
+        "platform": { "type": "string", "maxLength": 40 },
+        "region_id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "caption_text": { "type": "string", "maxLength": 5000 },
+        "pic_name": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["konsep", "revisi", "terjadwal", "dipublikasikan"] },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["publish_date", "platform", "title", "status"]
+    },
+    "ContentTemplate": {
+      "title": "ContentTemplate",
+      "description": "Reusable marketing content template.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 80 },
+        "body": { "type": "string", "maxLength": 5000 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "body"]
+    },
+    "SocialAnalytics": {
+      "title": "SocialAnalytics",
+      "description": "Manual or verified social media metrics log.",
+      "type": "object",
+      "properties": {
+        "social_account_id": { "type": "string", "maxLength": 128 },
+        "recorded_date": { "type": "string", "maxLength": 20 },
+        "followers_count": { "type": "number" },
+        "followers_growth": { "type": "number" },
+        "posts_count": { "type": "number" },
+        "engagement_rate": { "type": "number" },
+        "top_content_note": { "type": "string", "maxLength": 500 },
+        "data_source": { "type": "string", "enum": ["input_manual", "api_resmi"] },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["social_account_id", "recorded_date", "followers_count", "data_source"]
+    },
+    "Note": {
+      "title": "Note",
+      "description": "Internal business or operational note.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 200 },
+        "content": { "type": "string", "maxLength": 10000 },
+        "category": { "type": "string", "maxLength": 80 },
+        "tags": { "type": "array" },
+        "is_pinned": { "type": "boolean" },
+        "is_favorite": { "type": "boolean" },
+        "is_archived": { "type": "boolean" },
+        "created_by": { "type": "string", "maxLength": 128 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "content", "category"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Internal project or partnership initiative.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 180 },
+        "project_type": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 3000 },
+        "pic_name": { "type": "string", "maxLength": 120 },
+        "start_date": { "type": "string", "maxLength": 20 },
+        "target_date": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["perencanaan", "berjalan", "ditunda", "selesai"] },
+        "priority": { "type": "string", "enum": ["rendah", "sedang", "tinggi", "kritis"] },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "supporting_doc_url": { "type": "string", "maxLength": 1000 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "project_type", "pic_name", "status", "priority"]
+    },
+    "Partner": {
+      "title": "Partner",
+      "description": "Hospital or business partner directory.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 180 },
+        "partner_type": { "type": "string", "maxLength": 80 },
+        "region_id": { "type": "string", "maxLength": 128 },
+        "contact_person": { "type": "string", "maxLength": 120 },
+        "contact_phone": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["prospek", "aktif", "nonaktif"] },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "partner_type", "status"]
+    },
+    "DocumentRecord": {
+      "title": "DocumentRecord",
+      "description": "Internal SOP, form, or cooperation document.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 80 },
+        "file_url": { "type": "string", "maxLength": 1000000 },
+        "file_name": { "type": "string", "maxLength": 255 },
+        "file_size_bytes": { "type": "number" },
+        "is_archived": { "type": "boolean" },
+        "uploaded_by": { "type": "string", "maxLength": 128 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "file_name"]
+    },
+    "NotificationRecord": {
+      "title": "NotificationRecord",
+      "description": "System notification record.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 1000 },
+        "type": { "type": "string", "enum": ["booking", "jadwal", "keuangan", "tugas", "sistem"] },
+        "related_entity": { "type": "string", "maxLength": 60 },
+        "related_id": { "type": "string", "maxLength": 128 },
+        "is_read": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "type", "is_read"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Audit trail of internal actions.",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string", "maxLength": 128 },
+        "user_name": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 300 },
+        "module": { "type": "string", "maxLength": 80 },
+        "entity_id": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["user_name", "action", "module"]
+    },
+    "SystemSetting": {
+      "title": "SystemSetting",
+      "description": "Dampingcare organization & app settings.",
+      "type": "object",
+      "properties": {
+        "company_name": { "type": "string", "maxLength": 120 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "primary_email": { "type": "string", "maxLength": 200 },
+        "whatsapp_center": { "type": "string", "maxLength": 30 },
+        "headquarters": { "type": "string", "maxLength": 200 },
+        "notify_new_booking": { "type": "boolean" },
+        "notify_status_change": { "type": "boolean" },
+        "notify_transactions": { "type": "boolean" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["company_name", "primary_email"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": "UserProfile", "description": "Internal users and roles" },
+    "/regions/{regionId}": { "schema": "Region", "description": "Operational regions" },
+    "/admins/{adminId}": { "schema": "AdminRecord", "description": "Admins directory" },
+    "/team_members/{memberId}": { "schema": "TeamMember", "description": "Team members" },
+    "/clients/{clientId}": { "schema": "Client", "description": "Clients directory" },
+    "/services/{serviceId}": { "schema": "ServiceItem", "description": "Services catalog" },
+    "/bookings/{bookingId}": { "schema": "Booking", "description": "Bookings and schedules" },
+    "/booking_assignments/{assignmentId}": { "schema": "BookingAssignment", "description": "Booking executor assignments" },
+    "/transactions/{transactionId}": { "schema": "Transaction", "description": "Financial transactions" },
+    "/social_accounts/{accountId}": { "schema": "SocialAccount", "description": "Regional social accounts" },
+    "/captions/{captionId}": { "schema": "Caption", "description": "Marketing caption bank" },
+    "/content_ideas/{ideaId}": { "schema": "ContentIdea", "description": "Content ideas bank" },
+    "/content_planner/{plannerId}": { "schema": "ContentPlanner", "description": "Content publication calendar" },
+    "/content_templates/{templateId}": { "schema": "ContentTemplate", "description": "Content templates" },
+    "/social_analytics/{analyticsId}": { "schema": "SocialAnalytics", "description": "Social analytics logs" },
+    "/notes/{noteId}": { "schema": "Note", "description": "Internal notes" },
+    "/projects/{projectId}": { "schema": "Project", "description": "Internal projects" },
+    "/partners/{partnerId}": { "schema": "Partner", "description": "Hospital & business partners" },
+    "/documents/{documentId}": { "schema": "DocumentRecord", "description": "SOP & internal documents" },
+    "/notifications/{notificationId}": { "schema": "NotificationRecord", "description": "System notifications" },
+    "/activity_logs/{logId}": { "schema": "ActivityLog", "description": "Audit activity logs" },
+    "/settings/{settingId}": { "schema": "SystemSetting", "description": "System configuration" }
+  }
+}

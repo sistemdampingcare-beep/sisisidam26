@@ -1,0 +1,6 @@
+{
+  "name": "Dampingcare System (SISDAM)",
+  "description": "Integrated Business & Operational Management System untuk Dampingcare (PWA SISDAM).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

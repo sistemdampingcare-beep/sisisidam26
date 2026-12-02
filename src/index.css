@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-dc-pink: #F4A6C8;
+  --color-dc-pink-strong: #E88BB5;
+  --color-dc-pink-light: #FCE8F1;
+  --color-dc-blue: #91C9F4;
+  --color-dc-blue-strong: #65A9DC;
+  --color-dc-blue-light: #E7F3FC;
+  --color-dc-bg: #FFFFFF;
+  --color-dc-surface: #F7F8FA;
+  --color-dc-border: #E8EAF0;
+  --color-dc-text: #30343B;
+  --color-dc-text-muted: #7B8492;
+  --color-dc-success: #269B70;
+  --color-dc-warning: #E5A23B;
+  --color-dc-danger: #D95D68;
+}
+
+@layer base {
+  html, body {
+    background-color: var(--color-dc-surface);
+    color: var(--color-dc-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background-color: var(--color-dc-pink-light);
+    color: var(--color-dc-text);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Safe area padding for iOS PWA standalone mode */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #d5d9e2;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #b5bcc8;
+}
