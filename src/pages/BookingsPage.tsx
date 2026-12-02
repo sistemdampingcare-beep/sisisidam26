@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Plus, Calendar as CalIcon, Table, Download, UserPlus, Edit2, Eye, FileDown } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Plus, Calendar as CalIcon, Table, Download, UserPlus, Edit2, Eye, FileDown, Search, X } from 'lucide-react';
 import {
   Booking, BookingAssignment, BookingStatus, Client, PaymentStatus, Region, ServiceItem, TeamMember,
 } from '../types/database';
@@ -28,6 +28,20 @@ const BOOKING_STATUSES: BookingStatus[] = [
   'Dibatalkan',
 ];
 
+const QUICK_SERVICE_CATEGORIES = [
+  'Pendampingan pasien di rumah sakit',
+  'Pendampingan pasien di rumah',
+  'Pendampingan di kost',
+  'Pendampingan bayi dan anak',
+  'Pendampingan lansia',
+  'Personal Care & Hygiene',
+  'Pendampingan kontrol',
+  'Pendampingan IGD',
+  'Pendampingan tindakan',
+  'Pendampingan persalinan',
+  'Layanan tambahan',
+];
+
 interface EnrichedBooking extends Booking {
   client?: Client;
   region?: Region;
@@ -41,6 +55,15 @@ function generateBookingCode(existingCount: number) {
   return `DC-${ym}-${String(existingCount + 1).padStart(4, '0')}`;
 }
 
+function computeEndTime(startTime: string, durationHours: number): string {
+  const [hh, mm] = (startTime || '08:00').split(':').map(Number);
+  if (Number.isNaN(hh) || Number.isNaN(mm)) return '12:00';
+  const totalMins = hh * 60 + mm + Math.round(Math.max(0, Number(durationHours || 0)) * 60);
+  const eh = Math.floor((totalMins % (24 * 60)) / 60);
+  const em = totalMins % 60;
+  return `${String(eh).padStart(2, '0')}:${String(em).padStart(2, '0')}`;
+}
+
 export const BookingsPage: React.FC = () => {
   const { user } = useAuth();
   const { showToast } = useToast();
@@ -48,7 +71,7 @@ export const BookingsPage: React.FC = () => {
   const [bookings, setBookings] = useState<EnrichedBooking[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [regions, setRegions] = useState<Region[]>([]);
-  const [services, setServices] = useState<ServiceItem[]>([]);
+  const [allServices, setAllServices] = useState<ServiceItem[]>([]);
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'table' | 'calendar'>('table');
@@ -64,6 +87,25 @@ export const BookingsPage: React.FC = () => {
   const [assignModal, setAssignModal] = useState<EnrichedBooking | null>(null);
   const [selectedExecutor, setSelectedExecutor] = useState('');
   const [executorFee, setExecutorFee] = useState('0');
+
+  // Pencarian & Quick-Add Klien / Layanan di dalam modal Booking
+  const [clientSearch, setClientSearch] = useState('');
+  const [quickClientOpen, setQuickClientOpen] = useState(false);
+  const [quickClientSaving, setQuickClientSaving] = useState(false);
+  const [quickClientForm, setQuickClientForm] = useState({
+    full_name: '',
+    whatsapp: '',
+    region_id: '',
+  });
+
+  const [quickServiceOpen, setQuickServiceOpen] = useState(false);
+  const [quickServiceSaving, setQuickServiceSaving] = useState(false);
+  const [quickServiceForm, setQuickServiceForm] = useState({
+    name: '',
+    category: QUICK_SERVICE_CATEGORIES[0],
+    duration_hours: 4,
+    base_rate: 0,
+  });
 
   const [form, setForm] = useState({
     client_id: '',
@@ -111,7 +153,7 @@ export const BookingsPage: React.FC = () => {
     setBookings(enriched);
     setClients(cList);
     setRegions(rList.filter((r) => r.status === 'aktif'));
-    setServices(sList.filter((s) => s.is_active !== false));
+    setAllServices(sList);
     setTeam(tList.filter((t) => t.membership_status === 'aktif'));
     setLoading(false);
   };
@@ -120,18 +162,178 @@ export const BookingsPage: React.FC = () => {
     loadData();
   }, []);
 
-  const handleServiceChange = (serviceId: string) => {
-    const srv = services.find((s) => s.id === serviceId);
+  const services = useMemo(
+    () => allServices.filter((s) => s.is_active !== false || s.id === form.service_id),
+    [allServices, form.service_id]
+  );
+
+  const regionNameMap = useMemo(
+    () => new Map(regions.map((r) => [r.id, r.name])),
+    [regions]
+  );
+
+  const filteredModalClients = useMemo(() => {
+    const q = clientSearch.trim().toLowerCase();
+    return clients.filter((c) => {
+      if (c.id === form.client_id) return true;
+      if (!q) return true;
+      return (
+        c.full_name.toLowerCase().includes(q) ||
+        c.whatsapp.toLowerCase().includes(q)
+      );
+    });
+  }, [clients, clientSearch, form.client_id]);
+
+  const { regionServices, otherServices } = useMemo(() => {
+    if (!form.region_id) {
+      return { regionServices: services, otherServices: [] as ServiceItem[] };
+    }
+    const matching: ServiceItem[] = [];
+    const others: ServiceItem[] = [];
+    services.forEach((s) => {
+      if (!s.available_region_ids?.length || s.available_region_ids.includes(form.region_id)) {
+        matching.push(s);
+      } else {
+        others.push(s);
+      }
+    });
+    return { regionServices: matching, otherServices: others };
+  }, [services, form.region_id]);
+
+  const handleClientChange = (clientId: string) => {
+    const cli = clients.find((c) => c.id === clientId);
     setForm((prev) => ({
       ...prev,
-      service_id: serviceId,
-      duration_hours: srv ? Number(srv.duration_hours) : prev.duration_hours,
-      service_fee: srv ? Number(srv.base_rate) : prev.service_fee,
+      client_id: clientId,
+      region_id:
+        !prev.region_id && cli?.region_id && regions.some((r) => r.id === cli.region_id)
+          ? cli.region_id
+          : prev.region_id,
     }));
+  };
+
+  const handleServiceChange = (serviceId: string) => {
+    const srv = allServices.find((s) => s.id === serviceId);
+    setForm((prev) => {
+      const nextDuration = srv ? Number(srv.duration_hours) : prev.duration_hours;
+      return {
+        ...prev,
+        service_id: serviceId,
+        duration_hours: nextDuration,
+        service_fee: srv ? Number(srv.base_rate) : prev.service_fee,
+        end_time: computeEndTime(prev.start_time, nextDuration),
+      };
+    });
+  };
+
+  const handleQuickAddClient = async () => {
+    const name = quickClientForm.full_name.trim();
+    const wa = quickClientForm.whatsapp.trim();
+    if (name.length < 2 || wa.length < 6) {
+      return showToast('Nama klien (min. 2 huruf) dan nomor WhatsApp (min. 6 digit) wajib diisi.', 'error');
+    }
+    setQuickClientSaving(true);
+    try {
+      const chosenRegion = quickClientForm.region_id || form.region_id || '';
+      const newId = await createDocument('clients', {
+        full_name: name,
+        whatsapp: wa,
+        region_id: chosenRegion,
+        registered_at: todayISO(),
+      });
+      const newClient: Client = {
+        id: newId,
+        full_name: name,
+        whatsapp: wa,
+        region_id: chosenRegion,
+        registered_at: todayISO(),
+      };
+      setClients((prev) =>
+        [...prev, newClient].sort((a, b) => a.full_name.localeCompare(b.full_name))
+      );
+      setForm((prev) => ({
+        ...prev,
+        client_id: newId,
+        region_id: prev.region_id || chosenRegion,
+      }));
+      setClientSearch('');
+      setQuickClientForm({ full_name: '', whatsapp: '', region_id: '' });
+      setQuickClientOpen(false);
+      await logActivity({
+        userId: user?.uid,
+        userName: user?.full_name || 'Admin',
+        action: `Mendaftarkan klien baru ${name} dari form Booking`,
+        module: 'Data Klien',
+        entityId: newId,
+      });
+      showToast(`Klien "${name}" ditambahkan dan dipilih.`, 'success');
+    } finally {
+      setQuickClientSaving(false);
+    }
+  };
+
+  const handleQuickAddService = async () => {
+    const name = quickServiceForm.name.trim();
+    if (name.length < 2) {
+      return showToast('Nama layanan wajib diisi (min. 2 huruf).', 'error');
+    }
+    setQuickServiceSaving(true);
+    try {
+      const regionIds = regions.map((r) => r.id);
+      const duration = Math.max(0, Number(quickServiceForm.duration_hours || 0));
+      const rate = Math.max(0, Number(quickServiceForm.base_rate || 0));
+      const newId = await createDocument('services', {
+        name,
+        category: quickServiceForm.category,
+        duration_hours: duration,
+        base_rate: rate,
+        available_region_ids: regionIds,
+        is_active: true,
+      });
+      const newService: ServiceItem = {
+        id: newId,
+        name,
+        category: quickServiceForm.category,
+        duration_hours: duration,
+        base_rate: rate,
+        available_region_ids: regionIds,
+        is_active: true,
+      };
+      setAllServices((prev) =>
+        [...prev, newService].sort((a, b) => a.name.localeCompare(b.name))
+      );
+      setForm((prev) => ({
+        ...prev,
+        service_id: newId,
+        duration_hours: duration,
+        service_fee: rate,
+        end_time: computeEndTime(prev.start_time, duration),
+      }));
+      setQuickServiceForm({
+        name: '',
+        category: QUICK_SERVICE_CATEGORIES[0],
+        duration_hours: 4,
+        base_rate: 0,
+      });
+      setQuickServiceOpen(false);
+      await logActivity({
+        userId: user?.uid,
+        userName: user?.full_name || 'Admin',
+        action: `Menambahkan layanan baru ${name} dari form Booking`,
+        module: 'Manajemen Layanan',
+        entityId: newId,
+      });
+      showToast(`Layanan "${name}" ditambahkan dan dipilih.`, 'success');
+    } finally {
+      setQuickServiceSaving(false);
+    }
   };
 
   const openCreate = (dateOverride?: string) => {
     setEditing(null);
+    setClientSearch('');
+    setQuickClientOpen(false);
+    setQuickServiceOpen(false);
     setForm({
       client_id: '',
       region_id: '',
@@ -152,6 +354,9 @@ export const BookingsPage: React.FC = () => {
 
   const openEdit = (b: EnrichedBooking) => {
     setEditing(b);
+    setClientSearch('');
+    setQuickClientOpen(false);
+    setQuickServiceOpen(false);
     setForm({
       client_id: b.client_id,
       region_id: b.region_id,
@@ -173,7 +378,10 @@ export const BookingsPage: React.FC = () => {
   const handleSaveBooking = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.client_id || !form.region_id || !form.service_id || !form.execution_date) {
-      return showToast('Lengkapi klien, wilayah, layanan, dan tanggal pelaksanaan.', 'error');
+      return showToast('Lengkapi pilihan klien, wilayah, layanan, dan tanggal pelaksanaan.', 'error');
+    }
+    if (form.service_location.trim().length < 2) {
+      return showToast('Lokasi layanan wajib diisi (minimal 2 karakter).', 'error');
     }
 
     const totalFee = Number(form.service_fee || 0) + Number(form.transport_fee || 0);
@@ -495,50 +703,364 @@ export const BookingsPage: React.FC = () => {
       )}
 
       {/* Modal Buat / Edit Booking */}
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? `Edit Booking ${editing.booking_code}` : 'Buat Booking Baru'}>
-        <form onSubmit={handleSaveBooking} className="space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium mb-1">Klien *</label>
-              <select required value={form.client_id} onChange={(e) => setForm({ ...form, client_id: e.target.value })} className="w-full text-sm border border-dc-border rounded-lg px-3 py-2">
-                <option value="">Pilih Klien...</option>
-                {clients.map((c) => <option key={c.id} value={c.id}>{c.full_name} ({c.whatsapp})</option>)}
-              </select>
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editing ? `Edit Booking ${editing.booking_code}` : 'Buat Booking Baru'}
+        maxWidth="lg"
+      >
+        <form onSubmit={handleSaveBooking} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            {/* Pilihan Klien + Pencarian + Quick Add */}
+            <div className="sm:col-span-2 bg-dc-surface/70 border border-dc-border rounded-xl p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-dc-text">Klien *</label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickClientOpen((v) => !v);
+                    setQuickClientForm((prev) => ({
+                      ...prev,
+                      region_id: prev.region_id || form.region_id,
+                    }));
+                  }}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-dc-pink-strong hover:underline"
+                >
+                  {quickClientOpen ? (
+                    <>
+                      <X className="w-3 h-3" /> Tutup Form Klien
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-3 h-3" /> Klien Baru
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {!quickClientOpen ? (
+                <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                  <div className="relative sm:col-span-2">
+                    <Search className="w-3.5 h-3.5 text-dc-text-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={clientSearch}
+                      onChange={(e) => setClientSearch(e.target.value)}
+                      placeholder="Cari nama / WA klien..."
+                      className="w-full pl-8 pr-2.5 py-2 text-xs bg-white border border-dc-border rounded-lg focus:outline-none focus:border-dc-pink-strong"
+                    />
+                  </div>
+                  <select
+                    required
+                    value={form.client_id}
+                    onChange={(e) => handleClientChange(e.target.value)}
+                    className="sm:col-span-3 w-full text-sm bg-white border border-dc-border rounded-lg px-3 py-2"
+                  >
+                    <option value="">
+                      {clients.length === 0
+                        ? 'Belum ada data klien — klik + Klien Baru'
+                        : filteredModalClients.length === 0
+                        ? 'Tidak ada klien sesuai pencarian'
+                        : `Pilih Klien (${filteredModalClients.length})...`}
+                    </option>
+                    {filteredModalClients.map((c) => {
+                      const regName = regionNameMap.get(c.region_id || '');
+                      return (
+                        <option key={c.id} value={c.id}>
+                          {c.full_name} · {c.whatsapp}
+                          {regName ? ` (${regName})` : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              ) : (
+                <div className="p-2.5 bg-white border border-dc-border rounded-lg space-y-2.5">
+                  <div className="text-[11px] font-semibold text-dc-blue-strong">
+                    Tambah Klien Baru Langsung
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input
+                      type="text"
+                      placeholder="Nama Lengkap Klien *"
+                      value={quickClientForm.full_name}
+                      onChange={(e) =>
+                        setQuickClientForm({ ...quickClientForm, full_name: e.target.value })
+                      }
+                      className="text-xs border border-dc-border rounded-lg px-2.5 py-2"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Nomor WhatsApp *"
+                      value={quickClientForm.whatsapp}
+                      onChange={(e) =>
+                        setQuickClientForm({ ...quickClientForm, whatsapp: e.target.value })
+                      }
+                      className="text-xs border border-dc-border rounded-lg px-2.5 py-2"
+                    />
+                    <select
+                      value={quickClientForm.region_id}
+                      onChange={(e) =>
+                        setQuickClientForm({ ...quickClientForm, region_id: e.target.value })
+                      }
+                      className="text-xs border border-dc-border rounded-lg px-2.5 py-2"
+                    >
+                      <option value="">Wilayah Klien...</option>
+                      {regions.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setQuickClientOpen(false)}
+                    >
+                      Batal
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      loading={quickClientSaving}
+                      onClick={handleQuickAddClient}
+                    >
+                      Simpan &amp; Pilih Klien
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
+
             <div>
               <label className="block text-xs font-medium mb-1">Wilayah *</label>
-              <select required value={form.region_id} onChange={(e) => setForm({ ...form, region_id: e.target.value })} className="w-full text-sm border border-dc-border rounded-lg px-3 py-2">
+              <select
+                required
+                value={form.region_id}
+                onChange={(e) => setForm({ ...form, region_id: e.target.value })}
+                className="w-full text-sm border border-dc-border rounded-lg px-3 py-2"
+              >
                 <option value="">Pilih Wilayah...</option>
-                {regions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                {regions.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
               </select>
             </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Layanan *</label>
-              <select required value={form.service_id} onChange={(e) => handleServiceChange(e.target.value)} className="w-full text-sm border border-dc-border rounded-lg px-3 py-2">
-                <option value="">Pilih Layanan...</option>
-                {services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
-            </div>
+
             <div>
               <label className="block text-xs font-medium mb-1">Lokasi Layanan *</label>
-              <input required placeholder="Misal: RS Dr. Moewardi / Alamat Rumah" value={form.service_location} onChange={(e) => setForm({ ...form, service_location: e.target.value })} className="w-full text-sm border border-dc-border rounded-lg px-3 py-2" />
+              <input
+                required
+                placeholder="Misal: Alamat Rumah Klien / Tempat Layanan"
+                value={form.service_location}
+                onChange={(e) => setForm({ ...form, service_location: e.target.value })}
+                className="w-full text-sm border border-dc-border rounded-lg px-3 py-2"
+              />
             </div>
+
+            {/* Pilihan Layanan + Quick Add */}
+            <div className="sm:col-span-2 bg-dc-surface/70 border border-dc-border rounded-xl p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-dc-text">Layanan *</label>
+                <button
+                  type="button"
+                  onClick={() => setQuickServiceOpen((v) => !v)}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-dc-pink-strong hover:underline"
+                >
+                  {quickServiceOpen ? (
+                    <>
+                      <X className="w-3 h-3" /> Tutup Form Layanan
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-3 h-3" /> Layanan Baru
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {!quickServiceOpen ? (
+                <select
+                  required
+                  value={form.service_id}
+                  onChange={(e) => handleServiceChange(e.target.value)}
+                  className="w-full text-sm bg-white border border-dc-border rounded-lg px-3 py-2"
+                >
+                  <option value="">
+                    {services.length === 0
+                      ? 'Belum ada data layanan — klik + Layanan Baru'
+                      : `Pilih Layanan (${services.length})...`}
+                  </option>
+                  {form.region_id && otherServices.length > 0 ? (
+                    <>
+                      {regionServices.length > 0 && (
+                        <optgroup label={`Tersedia di ${regionNameMap.get(form.region_id) || 'Wilayah Dipilih'}`}>
+                          {regionServices.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name} — {s.duration_hours} jam · {formatCurrency(s.base_rate)}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      <optgroup label="Layanan Wilayah Lain">
+                        {otherServices.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name} — {s.duration_hours} jam · {formatCurrency(s.base_rate)}
+                          </option>
+                        ))}
+                      </optgroup>
+                    </>
+                  ) : (
+                    services.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} — {s.duration_hours} jam · {formatCurrency(s.base_rate)}
+                      </option>
+                    ))
+                  )}
+                </select>
+              ) : (
+                <div className="p-2.5 bg-white border border-dc-border rounded-lg space-y-2.5">
+                  <div className="text-[11px] font-semibold text-dc-blue-strong">
+                    Tambah Layanan Baru Langsung
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      placeholder="Nama Layanan *"
+                      value={quickServiceForm.name}
+                      onChange={(e) =>
+                        setQuickServiceForm({ ...quickServiceForm, name: e.target.value })
+                      }
+                      className="text-xs border border-dc-border rounded-lg px-2.5 py-2"
+                    />
+                    <select
+                      value={quickServiceForm.category}
+                      onChange={(e) =>
+                        setQuickServiceForm({ ...quickServiceForm, category: e.target.value })
+                      }
+                      className="text-xs border border-dc-border rounded-lg px-2.5 py-2"
+                    >
+                      {QUICK_SERVICE_CATEGORIES.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                    <div>
+                      <label className="block text-[11px] text-dc-text-muted mb-0.5">
+                        Durasi (Jam)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.5"
+                        value={quickServiceForm.duration_hours}
+                        onChange={(e) =>
+                          setQuickServiceForm({
+                            ...quickServiceForm,
+                            duration_hours: Number(e.target.value),
+                          })
+                        }
+                        className="w-full text-xs border border-dc-border rounded-lg px-2.5 py-1.5"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-dc-text-muted mb-0.5">
+                        Tarif Resmi (Rp)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={quickServiceForm.base_rate}
+                        onChange={(e) =>
+                          setQuickServiceForm({
+                            ...quickServiceForm,
+                            base_rate: Number(e.target.value),
+                          })
+                        }
+                        className="w-full text-xs border border-dc-border rounded-lg px-2.5 py-1.5"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setQuickServiceOpen(false)}
+                    >
+                      Batal
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      loading={quickServiceSaving}
+                      onClick={handleQuickAddService}
+                    >
+                      Simpan &amp; Pilih Layanan
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div>
               <label className="block text-xs font-medium mb-1">Tanggal Pelaksanaan *</label>
-              <input required type="date" value={form.execution_date} onChange={(e) => setForm({ ...form, execution_date: e.target.value })} className="w-full text-sm border border-dc-border rounded-lg px-3 py-2" />
+              <input
+                required
+                type="date"
+                value={form.execution_date}
+                onChange={(e) => setForm({ ...form, execution_date: e.target.value })}
+                className="w-full text-sm border border-dc-border rounded-lg px-3 py-2"
+              />
             </div>
             <div className="grid grid-cols-3 gap-2">
               <div>
                 <label className="block text-xs font-medium mb-1">Mulai</label>
-                <input type="time" value={form.start_time} onChange={(e) => setForm({ ...form, start_time: e.target.value })} className="w-full text-sm border border-dc-border rounded-lg px-2 py-2" />
+                <input
+                  type="time"
+                  value={form.start_time}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      start_time: e.target.value,
+                      end_time: computeEndTime(e.target.value, prev.duration_hours),
+                    }))
+                  }
+                  className="w-full text-sm border border-dc-border rounded-lg px-2 py-2"
+                />
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1">Selesai</label>
-                <input type="time" value={form.end_time} onChange={(e) => setForm({ ...form, end_time: e.target.value })} className="w-full text-sm border border-dc-border rounded-lg px-2 py-2" />
+                <input
+                  type="time"
+                  value={form.end_time}
+                  onChange={(e) => setForm({ ...form, end_time: e.target.value })}
+                  className="w-full text-sm border border-dc-border rounded-lg px-2 py-2"
+                />
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1">Durasi (j)</label>
-                <input type="number" min={0} step="0.5" value={form.duration_hours} onChange={(e) => setForm({ ...form, duration_hours: Number(e.target.value) })} className="w-full text-sm border border-dc-border rounded-lg px-2 py-2" />
+                <input
+                  type="number"
+                  min={0}
+                  step="0.5"
+                  value={form.duration_hours}
+                  onChange={(e) => {
+                    const dur = Number(e.target.value);
+                    setForm((prev) => ({
+                      ...prev,
+                      duration_hours: dur,
+                      end_time: computeEndTime(prev.start_time, dur),
+                    }));
+                  }}
+                  className="w-full text-sm border border-dc-border rounded-lg px-2 py-2"
+                />
               </div>
             </div>
             <div>
